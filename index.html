@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<link rel="shortcut icon" type="image/png" href="icon.png"/>
+<title>GIS Dashboard — Telangana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="dem_data.js"></script>
+<style>
+:root {
+  --bg:        #f0f4f8;
+  --bg2:       #ffffff;
+  --bg3:       #e8eef5;
+  --panel:     #ffffff;
+  --border:    #d1dbe8;
+  --border2:   #b8cce0;
+  --accent:    #1a6ec2;
+  --accent2:   #e05c1a;
+  --accent3:   #16a34a;
+  --accentbg:  #e8f2fd;
+  --text:      #1a2332;
+  --text2:     #3d5a7a;
+  --text3:     #7a96b4;
+  --shadow:    0 2px 12px rgba(26,110,194,.10);
+  --shadow2:   0 4px 24px rgba(26,110,194,.14);
+  --sidebar-w: 270px;
+  --header-h:  54px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Outfit',sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+
+/* HEADER */
+header{
+  height:var(--header-h);background:var(--panel);border-bottom:2px solid var(--border);
+  display:flex;align-items:center;padding:0 18px;gap:12px;flex-shrink:0;z-index:1000;
+  box-shadow:0 2px 8px rgba(26,110,194,.08);
+}
+.logo-icon{
+  width:34px;height:34px;background:linear-gradient(135deg,#1a6ec2,#0d4fa0);
+  border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+  box-shadow:0 2px 6px rgba(26,110,194,.3);
+}
+.logo-icon i{color:#fff;font-size:14px;}
+.header-title{font-family:'Rajdhani',sans-serif;font-size:21px;font-weight:700;letter-spacing:.5px;color:var(--text);}
+.header-title span{color:var(--accent);}
+.header-sub{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:2px;margin-left:4px;align-self:flex-end;margin-bottom:4px;}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:12px;}
+.level-badge{
+  font-family:'IBM Plex Mono',monospace;font-size:10px;padding:3px 11px;border-radius:4px;
+  background:var(--accentbg);border:1px solid rgba(26,110,194,.25);color:var(--accent);letter-spacing:1px;font-weight:500;
+}
+.coord-display{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text3);}
+
+/* LAYOUT */
+.app-body{display:flex;flex:1;min-height:0;}
+
+/* SIDEBAR — fixed width, full height, scrollable inside */
+#sidebar{
+  width:var(--sidebar-w);
+  min-width:var(--sidebar-w);
+  background:var(--panel);
+  border-right:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  z-index:100;
+  box-shadow:2px 0 8px rgba(26,110,194,.06);
+  overflow:hidden;
+  height:100%;
+}
+.sidebar-inner{
+  flex:1;
+  overflow-y:auto;
+  overflow-x:hidden;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+}
+.sidebar-inner::-webkit-scrollbar{width:5px;}
+.sidebar-inner::-webkit-scrollbar-track{background:var(--bg3);}
+.sidebar-inner::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px;}
+.sidebar-inner::-webkit-scrollbar-thumb:hover{background:var(--text3);}
+
+.sidebar-section{padding:12px 14px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.sidebar-label{
+  font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text3);
+  letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;
+}
+
+/* Buttons */
+.nav-btn{
+  width:100%;padding:9px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;
+  color:var(--text2);font-family:'Outfit',sans-serif;font-size:13px;cursor:pointer;
+  display:flex;align-items:center;gap:8px;transition:.15s;margin-bottom:5px;font-weight:500;
+}
+.nav-btn:last-child{margin-bottom:0;}
+.nav-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accentbg);}
+.nav-btn.active{border-color:var(--accent);color:var(--accent);background:var(--accentbg);}
+.nav-btn.reset-btn:hover{border-color:var(--accent2);color:var(--accent2);background:#fff3ee;}
+.nav-btn i{width:14px;text-align:center;font-size:12px;}
+
+/* Select */
+.select-wrap{position:relative;margin-bottom:6px;}
+.select-wrap:last-child{margin-bottom:0;}
+.select-wrap select{
+  width:100%;padding:8px 30px 8px 10px;background:var(--bg3);border:1px solid var(--border);
+  border-radius:6px;color:var(--text2);font-family:'Outfit',sans-serif;font-size:12px;cursor:pointer;
+  appearance:none;transition:.15s;font-weight:500;
+}
+.select-wrap select:focus{outline:none;border-color:var(--accent);background:var(--bg2);}
+.select-wrap::after{
+  content:'\f107';font-family:'Font Awesome 6 Free';font-weight:900;
+  position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  color:var(--text3);pointer-events:none;font-size:11px;
+}
+
+/* Dropdown */
+.dropdown-group{position:relative;margin-bottom:5px;}
+.dropdown-group:last-child{margin-bottom:0;}
+.dropdown-menu{
+  position:absolute;left:0;top:calc(100% + 4px);width:100%;background:var(--panel);
+  border:1px solid var(--border);border-radius:6px;z-index:600;display:none;overflow:hidden;
+  box-shadow:var(--shadow2);
+}
+.dropdown-menu.open{display:block;}
+.dropdown-item{
+  padding:9px 12px;font-size:12px;color:var(--text2);cursor:pointer;
+  display:flex;align-items:center;gap:8px;transition:.1s;font-weight:500;
+}
+.dropdown-item:hover{background:var(--accentbg);color:var(--accent);}
+
+/* Info panel — grows to fill remaining space */
+#info-panel{padding:12px 14px;flex-shrink:0;}
+.info-title{font-family:'Rajdhani',sans-serif;font-size:17px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.info-type{font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;}
+.info-row{display:flex;justify-content:space-between;align-items:flex-start;padding:5px 0;border-bottom:1px solid var(--bg3);}
+.info-key{font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;}
+.info-val{font-size:11px;color:var(--accent);font-family:'IBM Plex Mono',monospace;text-align:right;max-width:55%;word-break:break-word;}
+.info-placeholder{color:var(--text3);font-size:12px;line-height:1.7;background:var(--bg3);padding:12px;border-radius:6px;border:1px dashed var(--border2);}
+.info-placeholder strong{color:var(--accent);display:block;margin-bottom:4px;font-size:13px;}
+
+/* Breadcrumb */
+.breadcrumb{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-bottom:10px;}
+.bc-item{font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;cursor:pointer;transition:.1s;padding:2px 5px;border-radius:3px;}
+.bc-item:hover{color:var(--accent);background:var(--accentbg);}
+.bc-active{color:var(--accent2)!important;font-weight:600;}
+.bc-sep{color:var(--border2);font-size:10px;}
+
+/* MAP */
+#map-container{flex:1;position:relative;overflow:hidden;min-width:0;}
+#map{width:100%;height:100%;}
+
+.leaflet-container{background:#dce8f0!important;font-family:'Outfit',sans-serif;}
+.leaflet-control-zoom{border:1px solid var(--border)!important;background:var(--panel)!important;box-shadow:var(--shadow)!important;}
+.leaflet-control-zoom a{background:var(--panel)!important;color:var(--text2)!important;border-color:var(--border)!important;font-weight:600!important;}
+.leaflet-control-zoom a:hover{background:var(--accentbg)!important;color:var(--accent)!important;}
+.leaflet-control-attribution{background:rgba(255,255,255,.85)!important;color:var(--text3)!important;font-size:9px!important;}
+.leaflet-tooltip{
+  background:var(--panel)!important;border:1.5px solid var(--accent)!important;
+  color:var(--text)!important;font-family:'Rajdhani',sans-serif!important;
+  font-size:13px!important;font-weight:600!important;letter-spacing:.3px!important;
+  padding:5px 11px!important;border-radius:5px!important;box-shadow:var(--shadow2)!important;
+}
+.leaflet-tooltip::before{display:none!important;}
+
+/* Stats bar */
+#stats-bar{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:900;
+  display:flex;gap:1px;border-radius:7px;overflow:hidden;
+  border:1px solid var(--border);box-shadow:var(--shadow);
+}
+.stat-chip{
+  padding:5px 14px;background:rgba(255,255,255,.93);
+  font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text3);
+  display:flex;align-items:center;gap:5px;
+}
+.stat-chip span{color:var(--accent);font-weight:600;}
+
+/* Legend */
+#legend{
+  position:absolute;bottom:28px;right:16px;z-index:900;
+  background:rgba(255,255,255,.96);border:1px solid var(--border);border-radius:8px;
+  padding:11px 13px;min-width:170px;backdrop-filter:blur(6px);box-shadow:var(--shadow2);
+}
+.legend-title{font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:2px;text-transform:uppercase;margin-bottom:9px;}
+.legend-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+.legend-row:last-child{margin-bottom:0;}
+.legend-color{width:15px;height:13px;border-radius:3px;flex-shrink:0;border:1px solid rgba(0,0,0,.08);}
+.legend-label{font-size:11px;color:var(--text2);font-weight:500;}
+.gradient-bar{height:10px;border-radius:3px;margin:5px 0 3px;}
+.gradient-labels{display:flex;justify-content:space-between;font-size:9px;color:var(--text3);font-family:'IBM Plex Mono',monospace;}
+
+/* Graph panel */
+#graph-panel{
+  position:absolute;bottom:24px;left:calc(var(--sidebar-w) + 20px);z-index:900;
+  background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:9px;
+  padding:12px;width:440px;box-shadow:var(--shadow2);display:none;user-select:none;
+}
+#graph-panel.visible{display:block;}
+.panel-header{
+  display:flex;align-items:center;gap:8px;margin-bottom:10px;cursor:move;
+  padding-bottom:8px;border-bottom:1px solid var(--border);
+}
+.panel-header-title{font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;color:var(--text);flex:1;}
+.panel-close{background:none;border:none;color:var(--text3);cursor:pointer;font-size:13px;padding:2px 6px;border-radius:4px;transition:.1s;}
+.panel-close:hover{color:var(--accent2);background:var(--bg3);}
+.resize-handle{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:40px;height:8px;cursor:ns-resize;display:flex;align-items:center;justify-content:center;}
+.resize-handle::after{content:'';width:30px;height:3px;background:var(--border2);border-radius:3px;}
+
+/* Table panel */
+#table-panel{
+  position:absolute;bottom:24px;left:calc(var(--sidebar-w) + 20px);z-index:901;
+  background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:9px;
+  width:590px;max-height:340px;box-shadow:var(--shadow2);display:none;overflow:hidden;flex-direction:column;
+}
+#table-panel.visible{display:flex;}
+.table-header{padding:10px 13px 9px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:move;flex-shrink:0;}
+#table-scroll{overflow:auto;flex:1;}
+#table-scroll::-webkit-scrollbar{width:4px;height:4px;}
+#table-scroll::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+#data-table{width:100%;border-collapse:collapse;font-size:11px;}
+#data-table th{
+  background:var(--accentbg);padding:7px 11px;text-align:left;
+  font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--accent);
+  letter-spacing:1px;border-bottom:2px solid var(--border);position:sticky;top:0;z-index:1;font-weight:600;
+}
+#data-table td{padding:6px 11px;border-bottom:1px solid var(--bg3);color:var(--text2);font-family:'IBM Plex Mono',monospace;}
+#data-table tr:hover td{background:var(--accentbg);color:var(--text);}
+
+/* Loading */
+#loading{
+  position:absolute;inset:0;background:rgba(240,244,248,.93);z-index:2000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  backdrop-filter:blur(4px);
+}
+#loading.hide{display:none;}
+.spinner{width:42px;height:42px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.loading-text{font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--accent);letter-spacing:2px;font-weight:500;}
+.loading-sub{font-size:11px;color:var(--text3);}
+
+/* Toast */
+#toast{
+  position:absolute;top:66px;right:16px;z-index:3000;
+  background:var(--panel);border:1.5px solid var(--accent);border-radius:7px;
+  padding:8px 16px;font-size:12px;color:var(--accent);
+  opacity:0;transition:opacity .3s;pointer-events:none;
+  font-family:'IBM Plex Mono',monospace;letter-spacing:.3px;box-shadow:var(--shadow2);
+}
+#toast.show{opacity:1;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo-icon"><i class="fas fa-layer-group"></i></div>
+  <div>
+    <div class="header-title">GIS <span>Dashboard</span></div>
+    <div class="header-sub">TELANGANA STATE — SPATIAL ANALYTICS</div>
+  </div>
+  <div class="header-right">
+    <div class="level-badge" id="level-badge">DISTRICT LEVEL</div>
+    <div class="coord-display" id="coord-display">17.3850°N &nbsp;78.4867°E</div>
+  </div>
+</header>
+
+<div class="app-body">
+
+  <!-- SIDEBAR -->
+  <nav id="sidebar">
+    <div class="sidebar-inner">
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Navigation</div>
+        <button class="nav-btn reset-btn" onclick="resetMap()">
+          <i class="fas fa-home"></i> Reset Map
+        </button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Thematic Maps</div>
+        <div class="select-wrap">
+          <select id="thematic-select" onchange="loadThematicLayer(this.value)">
+            <option value="">— Select Layer —</option>
+            <option value="forest">🌲 Forest Cover</option>
+            <option value="dem">🏔 Elevation (DEM)</option>
+            <option value="roads">🛣 Road Network</option>
+            <option value="districts_area">📐 District Area</option>
+            <option value="mandal_count">🏘 Mandals per District</option>
+            <option value="village_count">🏡 Villages per District</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Base Map</div>
+        <div class="select-wrap">
+          <select id="basemap-select" onchange="changeBasemap(this.value)">
+            <option value="light">Light (Default)</option>
+            <option value="satellite">Satellite</option>
+            <option value="osm">OpenStreetMap</option>
+            <option value="topo">Topographic</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Export</div>
+        <div class="dropdown-group">
+          <button class="nav-btn" onclick="toggleDropdown('export-dd')">
+            <i class="fas fa-download"></i> Export
+            <i class="fas fa-chevron-down" style="margin-left:auto;font-size:10px;"></i>
+          </button>
+          <div class="dropdown-menu" id="export-dd">
+            <div class="dropdown-item" onclick="exportMapImage()">
+              <i class="fas fa-image" style="color:var(--accent);"></i> Export Map as Image
+            </div>
+            <div class="dropdown-item" onclick="exportCSV()">
+              <i class="fas fa-table" style="color:var(--accent2);"></i> Export Data as CSV
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Analysis</div>
+        <button class="nav-btn" id="btn-graph" onclick="toggleGraph()">
+          <i class="fas fa-chart-bar"></i> View Graph
+        </button>
+        <button class="nav-btn" id="btn-table" onclick="toggleTable()">
+          <i class="fas fa-table"></i> Table View
+        </button>
+      </div>
+
+      <div id="info-panel">
+        <div class="sidebar-label">Feature Info</div>
+        <div class="breadcrumb" id="breadcrumb"></div>
+        <div class="info-placeholder">
+          <strong><i class="fas fa-mouse-pointer"></i>&nbsp; Click to Explore</strong>
+          Click any district to drill into mandals, then click mandals to view villages. Hover for feature names.
+        </div>
+      </div>
+
+    </div>
+  </nav>
+
+  <!-- MAP -->
+  <div id="map-container">
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <div class="loading-text">LOADING GIS DATA</div>
+      <div class="loading-sub" id="loading-sub">Initializing map layers…</div>
+    </div>
+
+    <div id="map"></div>
+
+    <div id="stats-bar">
+      <div class="stat-chip"><i class="fas fa-map" style="color:var(--accent);"></i>&nbsp;Districts: <span id="stat-dist">33</span></div>
+      <div class="stat-chip"><i class="fas fa-border-all" style="color:var(--accent2);"></i>&nbsp;Mandals: <span id="stat-man">620</span></div>
+      <div class="stat-chip"><i class="fas fa-home" style="color:var(--accent3);"></i>&nbsp;Villages: <span id="stat-vill">10,823</span></div>
+    </div>
+
+    <div id="legend">
+      <div class="legend-title">Legend</div>
+      <div id="legend-content">
+        <div class="legend-row"><div class="legend-color" style="background:rgba(26,110,194,.22);border-color:rgba(26,110,194,.7);"></div><span class="legend-label">Districts</span></div>
+        <div class="legend-row"><div class="legend-color" style="background:rgba(224,92,26,.18);border-color:rgba(224,92,26,.7);"></div><span class="legend-label">Mandals</span></div>
+        <div class="legend-row"><div class="legend-color" style="background:rgba(22,163,74,.18);border-color:rgba(22,163,74,.7);"></div><span class="legend-label">Villages</span></div>
+        <div class="legend-row"><div class="legend-color" style="background:rgba(34,139,34,.4);border-color:#22a050;"></div><span class="legend-label">Forest Cover</span></div>
+        <div class="legend-row"><div style="width:16px;height:4px;background:#e53e3e;border-radius:2px;"></div><span class="legend-label">National Highways</span></div>
+        <div class="legend-row"><div style="width:16px;height:4px;background:#d97706;border-radius:2px;"></div><span class="legend-label">Major Roads</span></div>
+      </div>
+    </div>
+
+    <!-- Graph (draggable + resizable) -->
+    <div id="graph-panel">
+      <div class="panel-header" id="graph-drag-handle">
+        <i class="fas fa-chart-bar" style="color:var(--accent);font-size:12px;"></i>
+        <span class="panel-header-title" id="graph-title">District Statistics</span>
+        <button class="panel-close" onclick="toggleGraph()"><i class="fas fa-times"></i></button>
+      </div>
+      <div id="graph-canvas-wrap" style="height:200px;">
+        <canvas id="chartCanvas"></canvas>
+      </div>
+      <div class="resize-handle" id="graph-resize"></div>
+    </div>
+
+    <!-- Table (draggable) -->
+    <div id="table-panel">
+      <div class="table-header" id="table-drag-handle">
+        <i class="fas fa-table" style="color:var(--accent2);font-size:12px;"></i>
+        <span class="panel-header-title" id="table-title">Data Table</span>
+        <button class="panel-close" onclick="toggleTable()"><i class="fas fa-times"></i></button>
+      </div>
+      <div id="table-scroll">
+        <table id="data-table"><thead id="table-head"></thead><tbody id="table-body"></tbody></table>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// GLOBALS
+// ═══════════════════════════════════════════
+let map, baseLayers = {}, currentBasemap = 'light';
+let geoData   = { districts:null, mandals:null, villages:null, forest:null, roads:null };
+let lLayers   = { districts:null, mandals:null, villages:null, forest:null, roads:null, dem:null, thematic:null };
+let currentLevel = 'districts';
+let selectedDistrict = null, selectedMandal = null;
+let chartInstance = null, breadcrumbData = [];
+
+const TS_CENTER = [17.385, 78.486];
+const TS_ZOOM   = 7;
+const COLORS = {
+  district:{ fill:'rgba(26,110,194,.10)', stroke:'rgba(26,110,194,.80)', hover:'rgba(26,110,194,.22)', sel:'rgba(26,110,194,.30)' },
+  mandal:  { fill:'rgba(224,92,26,.10)',  stroke:'rgba(224,92,26,.80)',  hover:'rgba(224,92,26,.22)',  sel:'rgba(224,92,26,.30)' },
+  village: { fill:'rgba(22,163,74,.08)',  stroke:'rgba(22,163,74,.75)',  hover:'rgba(22,163,74,.22)',  sel:'rgba(22,163,74,.30)' },
+  forest:  { fill:'rgba(34,139,34,.35)',  stroke:'#16a34a' },
+};
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+function initMap() {
+  map = L.map('map',{center:TS_CENTER,zoom:TS_ZOOM,preferCanvas:true,maxBounds:[[12,73],[23,86]],maxBoundsViscosity:.7});
+
+  baseLayers.light     = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© CartoDB',subdomains:'abcd',maxZoom:19});
+  baseLayers.satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:19});
+  baseLayers.osm       = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:19});
+  baseLayers.topo      = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{attribution:'© OpenTopoMap',maxZoom:17});
+  baseLayers.light.addTo(map);
+
+  map.on('mousemove',e=>{ document.getElementById('coord-display').textContent=`${e.latlng.lat.toFixed(4)}°N \u00a0${e.latlng.lng.toFixed(4)}°E`; });
+
+  loadAllData();
+  makeDraggable('graph-panel','graph-drag-handle');
+  makeDraggable('table-panel','table-drag-handle');
+  makeResizable();
+}
+
+// ═══════════════════════════════════════════
+// DATA LOADING
+// ═══════════════════════════════════════════
+async function loadAllData() {
+  const files=[['districts','districts_s.geojson'],['mandals','mandals_s.geojson'],['villages','villages_s.geojson'],['forest','forest_s.geojson'],['roads','roads.geojson']];
+  for(let[k,u]of files){ document.getElementById('loading-sub').textContent=`Loading ${k}…`; try{const r=await fetch(u);geoData[k]=await r.json();}catch(e){console.warn(k,e);} }
+  document.getElementById('loading').classList.add('hide');
+  renderDistrictLayer(); updateStats();
+}
+
+// ═══════════════════════════════════════════
+// NAME HELPERS
+// ═══════════════════════════════════════════
+const dn = p=>p.DISTRICT||p.District||'Unknown';
+const mn = p=>p.SUB_DIST||p.Sub_dist||'Unknown';
+const vn = p=>p.Vill_name||p.VILL_NAME||'Unknown';
+
+// ═══════════════════════════════════════════
+// RENDER LAYERS
+// ═══════════════════════════════════════════
+function styleDistrict(){ return {fillColor:COLORS.district.fill,color:COLORS.district.stroke,weight:1.8,fillOpacity:1,opacity:1}; }
+function styleMandal(){   return {fillColor:COLORS.mandal.fill,  color:COLORS.mandal.stroke,  weight:1.5,fillOpacity:1,opacity:1}; }
+function styleVillage(){  return {fillColor:COLORS.village.fill, color:COLORS.village.stroke, weight:1,  fillOpacity:1,opacity:1}; }
+
+function renderDistrictLayer(){
+  if(!geoData.districts)return;
+  if(lLayers.districts)map.removeLayer(lLayers.districts);
+  lLayers.districts=L.geoJSON(geoData.districts,{
+    style:styleDistrict,
+    onEachFeature(ft,layer){
+      const name=dn(ft.properties);
+      layer.bindTooltip(name,{sticky:true});
+      layer.on({
+        mouseover(e){if(currentLevel==='districts')e.target.setStyle({fillColor:COLORS.district.hover});},
+        mouseout(e){if(currentLevel==='districts'&&selectedDistrict!==name)e.target.setStyle({fillColor:COLORS.district.fill});},
+        click(){drillDownToMandals(name,layer);}
+      });
+    }
+  }).addTo(map);
+}
+
+function renderMandalLayer(districtName){
+  if(!geoData.mandals)return;
+  if(lLayers.mandals){map.removeLayer(lLayers.mandals);lLayers.mandals=null;}
+  const fc={type:'FeatureCollection',features:geoData.mandals.features.filter(f=>(f.properties.DISTRICT||'').toUpperCase()===districtName.toUpperCase())};
+  lLayers.mandals=L.geoJSON(fc,{
+    style:styleMandal,
+    onEachFeature(ft,layer){
+      const name=mn(ft.properties);
+      layer.bindTooltip(name,{sticky:true});
+      layer.on({
+        mouseover(e){if(selectedMandal!==name)e.target.setStyle({fillColor:COLORS.mandal.hover});},
+        mouseout(e){if(selectedMandal!==name)e.target.setStyle({fillColor:COLORS.mandal.fill});},
+        click(){drillDownToVillages(name,layer);}
+      });
+    }
+  }).addTo(map);
+}
+
+function renderVillageLayer(mandalName){
+  if(!geoData.villages)return;
+  if(lLayers.villages){map.removeLayer(lLayers.villages);lLayers.villages=null;}
+  const fc={type:'FeatureCollection',features:geoData.villages.features.filter(f=>(f.properties.Sub_dist||f.properties.SUB_DIST||'').toUpperCase()===mandalName.toUpperCase())};
+  lLayers.villages=L.geoJSON(fc,{
+    style:styleVillage,
+    onEachFeature(ft,layer){
+      const name=vn(ft.properties);
+      layer.bindTooltip(name,{sticky:true});
+      layer.on({
+        mouseover(e){e.target.setStyle({fillColor:COLORS.village.hover});},
+        mouseout(e){e.target.setStyle({fillColor:COLORS.village.fill});},
+        click(){showFeatureInfo(ft.properties,'village',name);}
+      });
+    }
+  }).addTo(map);
+}
+
+// ═══════════════════════════════════════════
+// DRILL-DOWN
+// ═══════════════════════════════════════════
+function drillDownToMandals(districtName,layer){
+  selectedDistrict=districtName; currentLevel='mandals';
+  lLayers.districts.eachLayer(l=>{
+    const n=dn(l.feature.properties);
+    l.setStyle({fillColor:n===districtName?COLORS.district.sel:'rgba(26,110,194,.02)',color:n===districtName?COLORS.district.stroke:'rgba(26,110,194,.15)',weight:n===districtName?2.2:.6});
+  });
+  map.flyToBounds(layer.getBounds(),{padding:[50,50],duration:.8});
+  renderMandalLayer(districtName);
+  updateLevelBadge('MANDAL LEVEL');
+  setBreadcrumb([{label:'Telangana',action:resetMap},{label:districtName,action:null}]);
+  showFeatureInfo(layer.feature.properties,'district',districtName);
+  if(document.getElementById('table-panel').classList.contains('visible'))updateTableForDistrict(districtName);
+  if(document.getElementById('graph-panel').classList.contains('visible'))updateGraphForDistrict(districtName);
+}
+
+function drillDownToVillages(mandalName,layer){
+  selectedMandal=mandalName; currentLevel='villages';
+  lLayers.mandals.eachLayer(l=>{
+    const n=mn(l.feature.properties);
+    l.setStyle({fillColor:n===mandalName?COLORS.mandal.sel:'rgba(224,92,26,.02)',color:n===mandalName?COLORS.mandal.stroke:'rgba(224,92,26,.15)',weight:n===mandalName?2.2:.6});
+  });
+  map.flyToBounds(layer.getBounds(),{padding:[40,40],duration:.7});
+  renderVillageLayer(mandalName);
+  updateLevelBadge('VILLAGE LEVEL');
+  setBreadcrumb([{label:'Telangana',action:resetMap},{label:selectedDistrict,action:drillUpToDistrict},{label:mandalName,action:null}]);
+  showFeatureInfo(layer.feature.properties,'mandal',mandalName);
+  if(document.getElementById('table-panel').classList.contains('visible'))updateTableForMandal(mandalName);
+  if(document.getElementById('graph-panel').classList.contains('visible'))updateGraphForMandal(mandalName);
+}
+
+function drillUpToDistrict(){
+  if(!selectedDistrict)return;
+  lLayers.districts.eachLayer(l=>{ if(dn(l.feature.properties)===selectedDistrict)drillDownToMandals(selectedDistrict,l); });
+}
+
+// ═══════════════════════════════════════════
+// RESET
+// ═══════════════════════════════════════════
+function resetMap(){
+  currentLevel='districts'; selectedDistrict=null; selectedMandal=null;
+  ['mandals','villages','thematic','forest','roads','dem'].forEach(k=>{ if(lLayers[k]){lLayers[k].remove();lLayers[k]=null;} });
+  if(lLayers.districts)lLayers.districts.eachLayer(l=>l.setStyle(styleDistrict()));
+  document.getElementById('thematic-select').value='';
+  map.flyTo(TS_CENTER,TS_ZOOM,{duration:1});
+  updateLevelBadge('DISTRICT LEVEL');
+  setBreadcrumb([]);
+  document.getElementById('info-panel').innerHTML=`
+    <div class="sidebar-label">Feature Info</div>
+    <div class="breadcrumb" id="breadcrumb"></div>
+    <div class="info-placeholder"><strong><i class="fas fa-mouse-pointer"></i>&nbsp; Click to Explore</strong>Click any district to drill into mandals, then click mandals to view villages. Hover for feature names.</div>`;
+  resetLegend();
+  showToast('Map reset to default view');
+}
+
+// ═══════════════════════════════════════════
+// THEMATIC MAPS
+// ═══════════════════════════════════════════
+function loadThematicLayer(type){
+  ['thematic','forest','roads','dem'].forEach(k=>{ if(lLayers[k]){lLayers[k].remove();lLayers[k]=null;} });
+  if(!type){resetLegend();return;}
+
+  if(type==='forest'){
+    if(!geoData.forest){showToast('Forest data not loaded');return;}
+    lLayers.forest=L.geoJSON(geoData.forest,{
+      style:()=>({fillColor:COLORS.forest.fill,color:COLORS.forest.stroke,weight:.7,fillOpacity:1,opacity:.9}),
+      onEachFeature(ft,layer){layer.bindTooltip(`${ft.properties.BLOCK||'Forest'} — ${ft.properties.District||''}`,{sticky:true});}
+    }).addTo(map);
+    updateLegendGradient('Forest Cover','#145214','#7ec87e');
+    return;
+  }
+
+  if(type==='dem'){
+    if(typeof DEM_BOUNDS==='undefined'){showToast('DEM data not loaded');return;}
+    lLayers.dem=L.imageOverlay(DEM_IMAGE_B64,[[DEM_BOUNDS.south,DEM_BOUNDS.west],[DEM_BOUNDS.north,DEM_BOUNDS.east]],{opacity:.72,interactive:false}).addTo(map);
+    map.fitBounds([[DEM_BOUNDS.south,DEM_BOUNDS.west],[DEM_BOUNDS.north,DEM_BOUNDS.east]],{padding:[20,20]});
+    updateLegendDEM(DEM_BOUNDS.vmin,DEM_BOUNDS.vmax);
+    return;
+  }
+
+  if(type==='roads'){
+    if(!geoData.roads){showToast('Road data not loaded');return;}
+    lLayers.roads=L.geoJSON(geoData.roads,{
+      style(ft){const t=ft.properties.Type;return{color:t==='NH'?'#e53e3e':'#d97706',weight:t==='NH'?3.5:2.5,opacity:.9};},
+      onEachFeature(ft,layer){
+        const p=ft.properties;
+        layer.bindTooltip(`<b>${p.Type}</b> — ${(p.LENGTH/1000).toFixed(1)} km`,{sticky:true});
+      }
+    }).addTo(map);
+    updateLegendRoads();
+    return;
+  }
+
+  if(type==='districts_area'){
+    renderChoropleth(geoData.districts,f=>f.properties.Shape_Area||0,'District Area',['#f7fbff','#c6dbef','#6baed6','#2171b5','#08306b']);
+  }else if(type==='mandal_count'){
+    const cnt={};geoData.mandals?.features.forEach(f=>{const d=(f.properties.DISTRICT||'').toUpperCase();cnt[d]=(cnt[d]||0)+1;});
+    renderChoropleth(geoData.districts,f=>cnt[(f.properties.DISTRICT||'').toUpperCase()]||0,'Mandals per District',['#feedde','#fdbe85','#fd8d3c','#e6550d','#a63603']);
+  }else if(type==='village_count'){
+    const cnt={};geoData.villages?.features.forEach(f=>{const d=(f.properties.District||'').toUpperCase();cnt[d]=(cnt[d]||0)+1;});
+    renderChoropleth(geoData.districts,f=>cnt[(f.properties.DISTRICT||'').toUpperCase()]||0,'Villages per District',['#f7fbff','#deebf7','#9ecae1','#4292c6','#08306b']);
+  }
+}
+
+function renderChoropleth(geojson,valueFn,title,palette){
+  if(!geojson)return;
+  const vals=geojson.features.map(valueFn).filter(v=>v>0);
+  const minV=Math.min(...vals),maxV=Math.max(...vals);
+  const getColor=v=>{const t=(v-minV)/(maxV-minV||1);return palette[Math.min(Math.floor(t*(palette.length-1)),palette.length-1)];};
+  lLayers.thematic=L.geoJSON(geojson,{
+    style:f=>({fillColor:getColor(valueFn(f)),color:'#fff',weight:.8,fillOpacity:.8,opacity:.9}),
+    onEachFeature(ft,layer){layer.bindTooltip(`${dn(ft.properties)}: ${valueFn(ft).toLocaleString()}`,{sticky:true});}
+  }).addTo(map);
+  updateLegendChoropleth(title,palette,minV,maxV);
+}
+
+// ═══════════════════════════════════════════
+// LEGEND
+// ═══════════════════════════════════════════
+function resetLegend(){
+  document.getElementById('legend-content').innerHTML=`
+    <div class="legend-row"><div class="legend-color" style="background:rgba(26,110,194,.22);border-color:rgba(26,110,194,.7);"></div><span class="legend-label">Districts</span></div>
+    <div class="legend-row"><div class="legend-color" style="background:rgba(224,92,26,.18);border-color:rgba(224,92,26,.7);"></div><span class="legend-label">Mandals</span></div>
+    <div class="legend-row"><div class="legend-color" style="background:rgba(22,163,74,.18);border-color:rgba(22,163,74,.7);"></div><span class="legend-label">Villages</span></div>
+    <div class="legend-row"><div class="legend-color" style="background:rgba(34,139,34,.4);border-color:#22a050;"></div><span class="legend-label">Forest Cover</span></div>
+    <div class="legend-row"><div style="width:16px;height:4px;background:#e53e3e;border-radius:2px;"></div><span class="legend-label">National Highways</span></div>
+    <div class="legend-row"><div style="width:16px;height:4px;background:#d97706;border-radius:2px;"></div><span class="legend-label">Major Roads</span></div>`;
+}
+function updateLegendChoropleth(title,palette,minV,maxV){
+  document.getElementById('legend-content').innerHTML=`<div style="font-size:11px;color:var(--text);margin-bottom:6px;font-weight:600;">${title}</div><div class="gradient-bar" style="background:linear-gradient(to right,${palette.join(',')});"></div><div class="gradient-labels"><span>${Math.round(minV).toLocaleString()}</span><span>${Math.round(maxV).toLocaleString()}</span></div>`;
+}
+function updateLegendGradient(title,c1,c2){
+  document.getElementById('legend-content').innerHTML=`<div style="font-size:11px;color:var(--text);margin-bottom:6px;font-weight:600;">${title}</div><div class="gradient-bar" style="background:linear-gradient(to right,${c1},${c2});"></div><div class="gradient-labels"><span>Low</span><span>High</span></div>`;
+}
+function updateLegendDEM(vmin,vmax){
+  document.getElementById('legend-content').innerHTML=`<div style="font-size:11px;color:var(--text);margin-bottom:6px;font-weight:600;">Elevation (m)</div><div class="gradient-bar" style="background:linear-gradient(to right,#4682b4,#228b22,#9acd32,#d2b48c,#8b5a2b,#fff);"></div><div class="gradient-labels"><span>${Math.round(vmin)}</span><span>${Math.round(vmax)}</span></div>`;
+}
+function updateLegendRoads(){
+  document.getElementById('legend-content').innerHTML=`<div style="font-size:11px;color:var(--text);margin-bottom:8px;font-weight:600;">Road Network</div><div class="legend-row"><div style="width:18px;height:4px;background:#e53e3e;border-radius:2px;margin-right:2px;"></div><span class="legend-label">National Highway (NH)</span></div><div class="legend-row"><div style="width:18px;height:4px;background:#d97706;border-radius:2px;margin-right:2px;"></div><span class="legend-label">Major Road</span></div>`;
+}
+
+// ═══════════════════════════════════════════
+// BASEMAP
+// ═══════════════════════════════════════════
+function changeBasemap(key){
+  if(baseLayers[currentBasemap])map.removeLayer(baseLayers[currentBasemap]);
+  baseLayers[key].addTo(map); baseLayers[key].setZIndex(-1); currentBasemap=key;
+}
+
+// ═══════════════════════════════════════════
+// FEATURE INFO
+// ═══════════════════════════════════════════
+function showFeatureInfo(props,type,name){
+  const excl=['FID','OBJECTID','OBJECTID_1','SHAPE_Leng','Shape_Leng','Shape_Area','SHAPE_Area','REMARKS','FID_Ts_for','GAP_FBL_','GAP_FBL_ID','FID_TS_DIS'];
+  let rows='';
+  for(let[k,v]of Object.entries(props)){
+    if(excl.includes(k)||v===null||v===''||v===undefined)continue;
+    if(typeof v==='number'&&!Number.isInteger(v))v=v.toFixed(2);
+    rows+=`<div class="info-row"><span class="info-key">${k}</span><span class="info-val">${v}</span></div>`;
+  }
+  document.getElementById('info-panel').innerHTML=`
+    <div class="sidebar-label">Feature Info</div>
+    <div class="breadcrumb" id="breadcrumb"></div>
+    <div class="info-title">${name}</div>
+    <div class="info-type">${type}</div>${rows}`;
+  const bc=document.getElementById('breadcrumb');
+  if(bc)renderBreadcrumbEl(bc);
+}
+
+// ═══════════════════════════════════════════
+// BREADCRUMB
+// ═══════════════════════════════════════════
+function setBreadcrumb(items){
+  breadcrumbData=items;
+  const bc=document.getElementById('breadcrumb');
+  if(bc)renderBreadcrumbEl(bc);
+}
+function renderBreadcrumbEl(container){
+  container.innerHTML='';
+  breadcrumbData.forEach((item,i)=>{
+    const s=document.createElement('span');
+    s.className='bc-item'+(i===breadcrumbData.length-1?' bc-active':'');
+    s.textContent=item.label;
+    if(item.action)s.onclick=item.action;
+    container.appendChild(s);
+    if(i<breadcrumbData.length-1){const sep=document.createElement('span');sep.className='bc-sep';sep.textContent=' › ';container.appendChild(sep);}
+  });
+}
+function updateLevelBadge(t){document.getElementById('level-badge').textContent=t;}
+
+// ═══════════════════════════════════════════
+// EXPORT MAP IMAGE
+// ═══════════════════════════════════════════
+function exportMapImage(){
+  toggleDropdown('export-dd');
+  showToast('Centering map and capturing…');
+
+  // Step 1: fly to Telangana center
+  map.flyTo(TS_CENTER, TS_ZOOM, {duration:0.5, animate:false});
+
+  // Step 2: wait for tiles to render, then capture
+  setTimeout(()=>{
+    // Invalidate map size to ensure clean render
+    map.invalidateSize();
+
+    const mapEl = document.getElementById('map');
+    html2canvas(mapEl,{
+      useCORS:true,
+      allowTaint:true,
+      logging:false,
+      backgroundColor:'#dce8f0',
+      scale: Math.min(window.devicePixelRatio||1, 2),
+      ignoreElements: el => el.id==='loading'
+    }).then(canvas=>{
+      // Stamp title + date on captured image
+      const ctx=canvas.getContext('2d');
+      const pad=14, bw=310, bh=50;
+      // white box
+      ctx.fillStyle='rgba(255,255,255,0.88)';
+      ctx.beginPath(); ctx.roundRect(pad,pad,bw,bh,6); ctx.fill();
+      // title
+      ctx.fillStyle='#1a2332';
+      ctx.font='bold 17px sans-serif';
+      ctx.fillText('GIS Dashboard — Telangana',pad+10,pad+22);
+      // sub
+      ctx.fillStyle='#7a96b4';
+      ctx.font='10px monospace';
+      ctx.fillText('Exported: '+new Date().toLocaleDateString('en-IN',{year:'numeric',month:'long',day:'numeric'}),pad+10,pad+40);
+      // north arrow
+      ctx.fillStyle='rgba(255,255,255,.88)';
+      const ax=canvas.width-50, ay=50;
+      ctx.beginPath(); ctx.arc(ax,ay,20,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle='#1a6ec2'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(ax,ay-14); ctx.lineTo(ax,ay+14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax-14,ay); ctx.lineTo(ax+14,ay); ctx.stroke();
+      ctx.fillStyle='#1a6ec2'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center';
+      ctx.fillText('N',ax,ay-17);
+      ctx.textAlign='left';
+
+      const link=document.createElement('a');
+      link.download=`telangana_gis_map_${new Date().toISOString().slice(0,10)}.png`;
+      link.href=canvas.toDataURL('image/png');
+      link.click();
+      showToast('✓ Map image downloaded!');
+    }).catch(err=>{
+      console.error(err);
+      showToast('Export failed — check console');
+    });
+  }, 1200);
+}
+
+// ═══════════════════════════════════════════
+// EXPORT CSV
+// ═══════════════════════════════════════════
+function exportCSV(){
+  toggleDropdown('export-dd');
+  let data,filename;
+  if(currentLevel==='villages'&&selectedMandal&&geoData.villages){
+    data=geoData.villages.features.filter(f=>(f.properties.Sub_dist||'').toUpperCase()===selectedMandal.toUpperCase()).map(f=>f.properties);
+    filename=`villages_${selectedMandal.replace(/\s+/g,'_')}.csv`;
+  }else if(currentLevel==='mandals'&&selectedDistrict&&geoData.mandals){
+    data=geoData.mandals.features.filter(f=>(f.properties.DISTRICT||'').toUpperCase()===selectedDistrict.toUpperCase()).map(f=>f.properties);
+    filename=`mandals_${selectedDistrict.replace(/\s+/g,'_')}.csv`;
+  }else if(geoData.districts){
+    data=geoData.districts.features.map(f=>f.properties);
+    filename='districts_telangana.csv';
+  }
+  if(!data?.length){showToast('No data to export');return;}
+  const cols=Object.keys(data[0]);
+  const csv=[cols.join(','),...data.map(r=>cols.map(c=>`"${r[c]??''}"`).join(','))].join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download=filename; a.click();
+  showToast(`Exported: ${filename}`);
+}
+
+// ═══════════════════════════════════════════
+// GRAPH
+// ═══════════════════════════════════════════
+function toggleGraph(){
+  const p=document.getElementById('graph-panel');
+  p.classList.toggle('visible');
+  document.getElementById('btn-graph').classList.toggle('active',p.classList.contains('visible'));
+  if(p.classList.contains('visible')&&!chartInstance)updateGraphForDistrict(null);
+}
+function updateGraphForDistrict(districtName){
+  if(!document.getElementById('graph-panel').classList.contains('visible'))return;
+  let labels,values,label;
+  if(!districtName){
+    const data={};
+    geoData.districts?.features.forEach(f=>{data[dn(f.properties)]=+(f.properties.Shape_Area||0).toFixed(0);});
+    labels=Object.keys(data);values=Object.values(data);label='Area';
+    document.getElementById('graph-title').textContent='All Districts — Area';
+  }else{
+    const filtered=geoData.mandals?.features.filter(f=>(f.properties.DISTRICT||'').toUpperCase()===districtName.toUpperCase())||[];
+    const data={};filtered.forEach(f=>{data[mn(f.properties)]=+(f.properties.Shape_Area||1).toFixed(0);});
+    labels=Object.keys(data);values=Object.values(data);label='Area';
+    document.getElementById('graph-title').textContent=`${districtName} — Mandals`;
+  }
+  renderBarChart(labels,values,label);
+}
+function updateGraphForMandal(mandalName){
+  if(!document.getElementById('graph-panel').classList.contains('visible'))return;
+  const filtered=geoData.villages?.features.filter(f=>(f.properties.Sub_dist||'').toUpperCase()===mandalName.toUpperCase())||[];
+  document.getElementById('graph-title').textContent=`${mandalName} — Villages`;
+  renderBarChart(filtered.map(f=>vn(f.properties)),filtered.map(f=>+(f.properties.SHAPE_Area||1).toFixed(0)),'Area');
+}
+function renderBarChart(labels,values,label){
+  const canvas=document.getElementById('chartCanvas');
+  if(chartInstance){chartInstance.destroy();chartInstance=null;}
+  const combined=labels.map((l,i)=>({l,v:values[i]})).sort((a,b)=>b.v-a.v).slice(0,20);
+  chartInstance=new Chart(canvas,{
+    type:'bar',
+    data:{
+      labels:combined.map(d=>d.l.length>12?d.l.slice(0,12)+'…':d.l),
+      datasets:[{label,data:combined.map(d=>d.v),backgroundColor:'rgba(26,110,194,.55)',borderColor:'rgba(26,110,194,.9)',borderWidth:1,borderRadius:3}]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#3d5a7a',font:{family:'Outfit',size:11}}},tooltip:{backgroundColor:'#fff',borderColor:'#d1dbe8',borderWidth:1,titleColor:'#1a6ec2',bodyColor:'#1a2332'}},
+      scales:{x:{ticks:{color:'#7a96b4',font:{size:9}},grid:{color:'rgba(209,219,232,.5)'}},y:{ticks:{color:'#7a96b4',font:{size:9}},grid:{color:'rgba(209,219,232,.5)'}}}
+    }
+  });
+}
+
+// ═══════════════════════════════════════════
+// TABLE
+// ═══════════════════════════════════════════
+function toggleTable(){
+  const p=document.getElementById('table-panel');
+  p.classList.toggle('visible');
+  document.getElementById('btn-table').classList.toggle('active',p.classList.contains('visible'));
+  if(p.classList.contains('visible')&&!document.querySelector('#table-body tr'))updateTableForDistrict(null);
+}
+function updateTableForDistrict(districtName){
+  if(!document.getElementById('table-panel').classList.contains('visible'))return;
+  const src=districtName?geoData.mandals:geoData.districts;
+  if(!src)return;
+  let features=src.features;
+  if(districtName){
+    features=features.filter(f=>(f.properties.DISTRICT||'').toUpperCase()===districtName.toUpperCase());
+    document.getElementById('table-title').textContent=`${districtName} — Mandals`;
+    renderTable(features.map(f=>f.properties),['SUB_DIST','DISTRICT','SUBDIS_TYP','Shape_Area']);
+  }else{
+    document.getElementById('table-title').textContent='All Districts';
+    renderTable(features.map(f=>f.properties),['DISTRICT','STATE_UT','Shape_Area']);
+  }
+}
+function updateTableForMandal(mandalName){
+  if(!document.getElementById('table-panel').classList.contains('visible'))return;
+  const features=geoData.villages?.features.filter(f=>(f.properties.Sub_dist||'').toUpperCase()===mandalName.toUpperCase())||[];
+  document.getElementById('table-title').textContent=`${mandalName} — Villages`;
+  renderTable(features.map(f=>f.properties),['Vill_name','Sub_dist','District','Vill_Cat']);
+}
+function renderTable(rows,columns){
+  document.getElementById('table-head').innerHTML='<tr>'+columns.map(c=>`<th>${c}</th>`).join('')+'</tr>';
+  document.getElementById('table-body').innerHTML=rows.slice(0,200).map(r=>'<tr>'+columns.map(c=>`<td>${r[c]??''}</td>`).join('')+'</tr>').join('');
+}
+
+// ═══════════════════════════════════════════
+// DRAG + RESIZE
+// ═══════════════════════════════════════════
+function makeDraggable(panelId,handleId){
+  const panel=document.getElementById(panelId),handle=document.getElementById(handleId);
+  let ox,oy,sx,sy;
+  handle.addEventListener('mousedown',e=>{
+    const r=panel.getBoundingClientRect();ox=r.left;oy=r.top;sx=e.clientX;sy=e.clientY;
+    panel.style.position='absolute';panel.style.bottom='auto';
+    const move=e=>{panel.style.left=(ox+e.clientX-sx)+'px';panel.style.top=(oy+e.clientY-sy)+'px';};
+    const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);};
+    document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);e.preventDefault();
+  });
+}
+function makeResizable(){
+  const handle=document.getElementById('graph-resize'),wrap=document.getElementById('graph-canvas-wrap');
+  handle.addEventListener('mousedown',e=>{
+    const startY=e.clientY,startH=wrap.offsetHeight;
+    const move=e=>{wrap.style.height=Math.max(100,Math.min(500,startH+e.clientY-startY))+'px';if(chartInstance)chartInstance.resize();};
+    const up=()=>{document.removeEventListener('mousemove',move);document.removeEventListener('mouseup',up);};
+    document.addEventListener('mousemove',move);document.addEventListener('mouseup',up);e.preventDefault();
+  });
+}
+
+// ═══════════════════════════════════════════
+// MISC
+// ═══════════════════════════════════════════
+function toggleDropdown(id){document.getElementById(id).classList.toggle('open');}
+document.addEventListener('click',e=>{if(!e.target.closest('.dropdown-group'))document.querySelectorAll('.dropdown-menu').forEach(m=>m.classList.remove('open'));});
+function showToast(msg,d=2800){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),d);}
+function updateStats(){
+  if(geoData.mandals)document.getElementById('stat-man').textContent=geoData.mandals.features.length.toLocaleString();
+  if(geoData.villages)document.getElementById('stat-vill').textContent=geoData.villages.features.length.toLocaleString();
+}
+
+window.addEventListener('load',initMap);
+</script>
+</body>
+</html>
